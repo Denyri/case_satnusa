@@ -1,73 +1,68 @@
 # UserConnect
+Project ini dibuat untuk menampilkan direktori user dan postingan-postingannya. Dibangun full menggunakan Flutter.
 
-Aplikasi ini merupakan solusi untuk *Technical Assessment: Mobile Developer Intern* di PT SAT NUSAPERSADA TBK. Proyek ini mendemonstrasikan penguasaan pengembangan antarmuka interaktif dan manajemen data (CRUD) menggunakan REST API dari [JSONPlaceholder](https://jsonplaceholder.typicode.com/).
+## Demo Aplikasi
+<img src="assets/GIFMVP.gif" width="250" />
 
-![Demo Aplikasi](assets/GIFMVP.gif)
----
+## 1. Kenapa memilih Provider?
+Di project ini, saya memilih Provider (ditambah ChangeNotifier) untuk mengurus State Management-nya. Alasannya:
 
-## 1. Mengapa Menggunakan Provider?
+- **Mudah digunakan** dan cocok untuk project ukuran kecil-menengah.
+- **Kode lebih rapi**: Mudah memisahkan kode untuk UI dan kode untuk logika. Semua urusan pemanggilan API atau pengaturan status loading ditempatkan dalam file terpisah (contohnya seperti `user_provider.dart` dan `post_provider.dart`), sehingga file UI di folder Screen tetap bersih.
+- **Re-render efisien**: Karena menggunakan widget `Consumer`, saya dapat menentukan bagian layar mana saja yang perlu digambar ulang saat data berubah. Hal ini menghindari kebutuhan untuk rebuild seluruh halaman menggunakan `setState` yang dapat mengurangi performa.
 
-Sebagai pengelola *State Management*, saya memutuskan untuk mengandalkan pustaka **Provider** (dikombinasikan dengan `ChangeNotifier`). Pemilihan ini didasarkan pada beberapa alasan utama:
+## 2. Alur Logika Aplikasinya
+Aplikasi ini dibuat menggunakan arsitektur berlapis dan datanya mengalir satu arah saja agar mudah dilacak. Urutannya dari bawah ke atas seperti ini:
 
-1. **Simpel dan Tepat Guna:** Sangat ideal dan efisien untuk struktur proyek berskala kecil hingga menengah.
-2. **Kerapian Struktur Kode:** Membantu memisahkan antara kode tampilan (UI) dan otak aplikasi (logika bisnis). Seluruh proses pengambilan data API maupun kontrol status *loading* diisolasi ke dalam kelas tersendiri (seperti `user_provider.dart` dan `post_provider.dart`). Hasilnya, komponen UI yang ada di dalam folder halaman (*pages/screens*) menjadi jauh lebih bersih.
-3. **Optimasi Rendering (Re-render Efisien):** Melalui *widget* `Consumer`, saya bisa menargetkan secara spesifik bagian layar mana saja yang perlu digambar ulang saat terjadi perubahan data. Pendekatan ini mencegah *rebuild* halaman secara menyeluruh (*brute-force* menggunakan `setState`), sehingga performa aplikasi tetap maksimal.
+### A. Network Layer
+Semua urusan koneksi internet dipusatkan di `api_service.dart` menggunakan package Dio (Singleton). Di sini diatur base URL-nya, timeout kalau internet lambat, dan logging.
 
----
+### B. Data Layer (Repository / Service)
+File seperti `api_service.dart` ini tugasnya murni buat berkomunikasi dengan internet. Dia bakal:
+- Meminta data lewat client Dio.
+- Menangkap balasan berupa JSON.
+- Mengubah JSON itu jadi bentuk Objek (Model) yang gampang dibaca Dart.
+- Menangkap error kalau misalkan internet lagi putus.
 
-## 2. Arsitektur dan Alur Logika Aplikasi
+### C. Business Logic Layer (Provider)
+Disini pusatnya logika bisnis bekerja. Provider menyimpan data sementara di memori HP. Misalnya pas mau nambahin post baru, `PostProvider` bakal:
+- Melakukan **Optimistic UI Update**: Membuat post sementara dulu dan langsung ditampilkan di layar paling atas biar terasa cepat.
+- Memberi tahu UI (`notifyListeners()`) untuk update tampilannya sekarang juga.
+- Data dikirim diam-diam di background untuk dikirim ke server API.
+- Jika API-nya gagal (error), post sementara tadi dihapus lagi dan UI diberitahu untuk menampilkan pesan error.
 
-Aplikasi ini dirancang menggunakan pendekatan arsitektur berlapis (*Layered Architecture*), di mana aliran data berjalan satu arah agar proses perbaikannya (*debugging*) lebih mudah ditelusuri. Urutan lapisannya dari level terbawah hingga teratas adalah sebagai berikut:
-
-### A. Network & Data Layer (Service/Repository)
-Pusat komunikasi dengan dunia luar (internet) disatukan di dalam file `api_service.dart`. File ini murni bertugas menangani koneksi dan *request* HTTP menggunakan *package* **Dio** (*Singleton pattern*). Tugas spesifik lapisan ini meliputi:
-- Meminta data (*fetching*) melalui *client* Dio.
-- Menangkap balasan dari server (berupa *raw JSON*).
-- Mem- *parsing* JSON tersebut menjadi Objek Model Dart agar mudah dikelola oleh aplikasi.
-- Mengelola interupsi atau pesan *error* apabila koneksi terputus.
-
-### B. Business Logic Layer (Provider)
-Lapisan ini adalah jantung dari logika aplikasi. Provider bertugas memegang data sementara di dalam memori perangkat. Sebagai contoh, ketika pengguna mencoba menyimpan postingan baru, inilah yang dilakukan oleh `PostProvider`:
-- **Optimistic UI Update:** Membuat objek data sementara dan langsung menyelipkannya di urutan teratas daftar layar. Hal ini memberikan ilusi kepada *user* bahwa proses berjalan seketika (sangat cepat).
-- Memanggil `notifyListeners()` untuk memaksa UI segera memperbarui diri.
-- Secara paralel (di belakang layar), data aslinya dikirimkan ke server API.
-- Apabila terjadi *error* pada API, data sementara tadi akan dicabut dan UI diinstruksikan untuk memunculkan notifikasi kegagalan (*Feedback*).
-
-### C. UI Layer (Screen/View)
-File-file komponen di dalam folder *pages* (contohnya layar daftar *user* atau layar detail) bekerja secara pasif—mereka hanya me-render apa yang diperintahkan oleh Provider.
-- Komponen menggunakan `Consumer` untuk terus "menguping" status data terkini.
-- Apabila Provider memberikan sinyal *Loading*, UI menampilkan efek animasi kerangka (*Shimmer*).
-- Jika ada sinyal *Error*, UI akan me-render *widget* penanganan *error*.
-- Begitu berstatus *Success*, data langsung disusun dan dirender ke dalam bentuk daftar (*List* atau *Grid*). Interaksi seperti klik tombol (Tambah, Edit, Hapus) di layar tidak diproses di sini, melainkan hanya diteruskan kembali ke lapisan Provider.
+### D. UI Layer (Screen)
+File-file di folder pages (seperti `home_page.dart`) ini hanya menampilkan apa yang diminta oleh Provider saja.
+- Layar menggunakan `Consumer` untuk terus memantau state (status) data.
+- Jika Provider memberitahu sedang Loading, layar akan menampilkan efek Shimmer.
+- Jika Provider memberitahu sedang Error, layar akan menampilkan widget Error.
+- Jika Provider memberitahu Success, data akan langsung disusun jadi Grid atau List. Kemudian jika ada tombol (Tambah, Edit, Hapus) yang diklik, UI hanya meneruskan kliknya ke Provider.
 
 ---
+## Tangkapan Layar
 
-## 3. Tangkapan Layar & Kreativitas UI/UX
+**Home Screen & Shimmer Loading**
+<p>
+  <img src="assets/home.png" width="200" />
+  <img src="assets/shimmer1.png" width="200" />
+</p>
 
-Untuk menjawab tantangan kreativitas antarmuka, aplikasi ini sengaja menanggalkan templat warna biru *default* Material Design. Sebagai gantinya, aplikasi ini mengusung estetika visual **Modern Gamified / Neo-Cyberpunk Dark Mode** dengan kombinasi warna tajam, garis neon, dan *padding* yang proporsional. 
+**Detail Page (Desain Kartu & Overflow)**
+<p>
+  <img src="assets/post.png" width="200" />
+  <img src="assets/post1.png" width="200" />
+</p>
 
-Aspek UI/UX juga dilengkapi dengan penanganan kondisi *error* yang manusiawi serta *TextOverflow* yang kokoh.
+**Empty State & Network Error**
+<p>
+  <img src="assets/clear%20user.png" width="200" />
+  <img src="assets/clear%20post.png" width="200" />
+  <img src="assets/no%20internet.png" width="200" />
+  <img src="assets/no%20internet1.png" width="200" />
+</p>
 
-1. **Home Screen & Efek Animasi Shimmer Loading:** 
-   ![Home Screen](assets/home.png)
-   <br>
-   ![Shimmer Loading](assets/shimmer1.png)
-
-2. **Detail Page (Desain Kartu & Penanganan Overflow Teks):** 
-   ![Post Page](assets/post.png)
-   <br>
-   ![Post Detail Page](assets/post1.png)
-
-3. **Empty State & Penanganan Jaringan Terputus (Network Error):** 
-   ![Empty User State](assets/clear%20user.png)
-   <br>
-   ![Empty Post State](assets/clear%20post.png)
-   <br>
-   ![No Internet State 1](assets/no%20internet.png)
-   <br>
-   ![No Internet State 2](assets/no%20internet1.png)
-
-4. **Bottom Sheet Form & Visual Feedback (Snackbar):** 
-   ![Create Form](assets/create.png)
-   <br>
-   ![Edit Form](assets/edit.png)
+**Forms (Create & Edit)**
+<p>
+  <img src="assets/create.png" width="200" />
+  <img src="assets/edit.png" width="200" />
+</p>
